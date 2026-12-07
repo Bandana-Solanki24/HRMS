@@ -4,8 +4,9 @@
   "private": true,
   "description": "Softrica Innovation Private Limited - Human Resource Management System",
   "scripts": {
+    "postinstall": "prisma generate",
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
