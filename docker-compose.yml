@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: softrica_hrms_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: softrica
+      POSTGRES_PASSWORD: softrica_dev_password
+      POSTGRES_DB: softrica_hrms
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U softrica -d softrica_hrms"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: softrica_hrms_web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://softrica:softrica_dev_password@postgres:5432/softrica_hrms?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:-replace-with-secure-64-char-random-secret-for-production-use}
+      APP_URL: http://localhost:3000
+      DEFAULT_TIMEZONE: Asia/Kolkata
+      UPLOAD_STORAGE_DIR: /app/storage/uploads
+    ports:
+      - "3000:3000"
+    volumes:
+      - app_uploads:/app/storage/uploads
+
+volumes:
+  postgres_data:
+  app_uploads:

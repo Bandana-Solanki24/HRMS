@@ -1,0 +1,863 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleCode {
+  SUPER_ADMIN
+  HR_ADMIN
+  REPORTING_MANAGER
+  PROJECT_MANAGER
+  EMPLOYEE
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  INTERN
+  CONTRACT
+}
+
+enum EmploymentStatus {
+  PROBATION
+  ACTIVE
+  NOTICE_PERIOD
+  INACTIVE
+}
+
+enum DocumentCategory {
+  RESUME
+  IDENTITY
+  EMPLOYMENT
+  OTHER
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+  WEEKLY_OFF
+  HOLIDAY
+  ON_LEAVE
+  WFH
+  MISSED_PUNCH
+}
+
+enum AttendanceSource {
+  WEB
+  CORRECTION
+  LEAVE_SYNC
+  MANUAL
+  SYSTEM
+}
+
+enum OvertimeRateMode {
+  MULTIPLIER
+  FIXED_HOURLY
+}
+
+enum PayrollPeriodStatus {
+  DRAFT
+  CALCULATED
+  REVIEWED
+  FINALIZED
+}
+
+enum PayrollPaymentStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+}
+
+enum PayrollAdjustmentType {
+  ALLOWANCE
+  BONUS
+  DEDUCTION
+  MANUAL_ADDITION
+  MANUAL_DEDUCTION
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum OvertimeCompensationMode {
+  PAYROLL_OT
+  COMP_OFF
+}
+
+enum AccrualMode {
+  UPFRONT
+  MONTHLY
+  NONE
+}
+
+enum LeaveDayPortion {
+  FULL
+  FIRST_HALF
+  SECOND_HALF
+}
+
+enum LeaveApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  CANCELLATION_REQUESTED
+}
+
+enum LeaveHistoryAction {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  CANCELLED
+  CANCELLATION_REQUESTED
+  CANCELLATION_APPROVED
+  CANCELLATION_REJECTED
+  CLASSIFICATION_OVERRIDDEN
+}
+
+enum OvertimeSource {
+  AUTO_DETECTED
+  MANUAL_ALLOCATION
+  RECURRING_ALLOCATION
+  EMPLOYEE_CLAIM
+}
+
+enum CalendarDayType {
+  PUBLIC_HOLIDAY
+  COMPANY_HOLIDAY
+  SPECIAL_WORKING_DAY
+}
+
+enum RevisionCalculationMode {
+  PROPORTIONATE
+  FULL_MONTH_REVISED
+}
+
+enum CompOffGrantUnit {
+  FULL_DAY
+  HOURS
+}
+
+model CompanySettings {
+  id                     String   @id @default(uuid())
+  companyName            String   @map("company_name")
+  timezone               String   @default("Asia/Kolkata")
+  workingDaysJson        Json     @default("[1,2,3,4,5]") @map("working_days_json")
+  gracePeriodMinutes            Int              @default(10) @map("grace_period_minutes")
+  earlyDepartureGraceMinutes    Int              @default(10) @map("early_departure_grace_minutes")
+  lateDeductionAmount           Decimal          @default(0) @map("late_deduction_amount") @db.Decimal(10, 2)
+  earlyDepartureDeductionAmount Decimal          @default(0) @map("early_departure_deduction_amount") @db.Decimal(10, 2)
+  allowExcessLeaveAsUnpaid      Boolean          @default(true) @map("allow_excess_leave_as_unpaid")
+  wfhEnabled                    Boolean          @default(true) @map("wfh_enabled")
+  halfDayThresholdHours         Decimal          @default(4.0) @map("half_day_threshold_hours") @db.Decimal(4, 2)
+  fullDayThresholdHours         Decimal          @default(8.0) @map("full_day_threshold_hours") @db.Decimal(4, 2)
+  overtimeThresholdMins         Int              @default(30) @map("overtime_threshold_mins")
+  overtimeRateMode              OvertimeRateMode @default(MULTIPLIER) @map("overtime_rate_mode")
+  overtimeMultiplier            Decimal          @default(2.0) @map("overtime_multiplier") @db.Decimal(4, 2)
+  overtimeFixedHourlyRate       Decimal          @default(0) @map("overtime_fixed_hourly_rate") @db.Decimal(10, 2)
+  createdAt                     DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                     DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  users             User[]
+  departments       Department[]
+  designations      Designation[]
+  shifts            Shift[]
+  employees         Employee[]
+  holidays          Holiday[]
+  attendanceLogs    AttendanceRecord[]
+  overtimeRecords   OvertimeRecord[]
+  overtimeSchedules OvertimeSchedule[]
+  leaveTypes        LeaveType[]
+  leaveApps         LeaveApplication[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  salaryTemplates   SalaryTemplate[]
+  salaryStructures  SalaryStructure[]
+  payrollPeriods    PayrollPeriod[]
+  payrollRecords    PayrollRecord[]
+
+  @@map("company_settings")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  companyId    String    @map("company_id")
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  company              CompanySettings        @relation(fields: [companyId], references: [id])
+  employee             Employee?
+  sessions             Session[]
+  userRoles            UserRole[]             @relation("UserAssignedRoles")
+  assignedRolesByMe    UserRole[]             @relation("RoleAssignedBy")
+  uploadedDocuments    EmployeeDocument[]
+  reviewedCorrections  AttendanceCorrection[]
+  reviewedOvertimes    OvertimeRecord[]
+  leaveActions         LeaveApprovalHistory[]
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+  manualAttendanceEdits AttendanceRecord[]     @relation("ManualAttendanceEditor")
+  createdSalaries       SalaryStructure[]      @relation("SalaryStructureCreator")
+  createdTemplates      SalaryTemplate[]       @relation("SalaryTemplateCreator")
+  createdOtSchedules    OvertimeSchedule[]     @relation("OvertimeScheduleCreator")
+  generatedPayrolls     PayrollPeriod[]        @relation("PayrollGenerator")
+  approvedPayrolls      PayrollPeriod[]        @relation("PayrollApprover")
+  finalizedPayrolls     PayrollPeriod[]        @relation("PayrollFinalizer")
+  reopenedPayrolls      PayrollPeriod[]        @relation("PayrollReopener")
+  payrollAdjustments    PayrollAdjustment[]    @relation("PayrollAdjustmentCreator")
+
+  @@index([companyId])
+  @@map("users")
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  ipAddress String?   @map("ip_address")
+  userAgent String?   @map("user_agent")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  code        RoleCode @unique
+  name        String
+  description String?
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String  @id @default(uuid())
+  code        String  @unique
+  module      String
+  description String?
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id")
+  permissionId String @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  roleId       String   @map("role_id")
+  assignedById String?  @map("assigned_by_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user       User  @relation("UserAssignedRoles", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedBy User? @relation("RoleAssignedBy", fields: [assignedById], references: [id])
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+model Department {
+  id                 String    @id @default(uuid())
+  companyId          String    @map("company_id")
+  name               String
+  code               String
+  headEmployeeId     String?   @map("head_employee_id")
+  defaultShiftId     String?   @map("default_shift_id")
+  shiftEffectiveFrom DateTime? @map("shift_effective_from") @db.Date
+  isActive           Boolean   @default(true) @map("is_active")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  company      CompanySettings @relation(fields: [companyId], references: [id])
+  defaultShift Shift?          @relation("DepartmentDefaultShift", fields: [defaultShiftId], references: [id])
+  employees    Employee[]
+
+  @@unique([companyId, name])
+  @@unique([companyId, code])
+  @@map("departments")
+}
+
+model Designation {
+  id        String   @id @default(uuid())
+  companyId String   @map("company_id")
+  title     String
+  level     Int?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  company   CompanySettings @relation(fields: [companyId], references: [id])
+  employees Employee[]
+
+  @@unique([companyId, title])
+  @@map("designations")
+}
+
+model Shift {
+  id                   String   @id @default(uuid())
+  companyId            String   @map("company_id")
+  name                 String
+  startTime            String   @map("start_time")
+  endTime              String   @map("end_time")
+  breakDurationMinutes Int      @default(60) @map("break_duration_minutes")
+  regularWorkingHours  Decimal  @default(9.0) @map("regular_working_hours") @db.Decimal(4, 2)
+  workingDaysJson      Json?    @map("working_days_json")
+  effectiveFrom        DateTime @default(now()) @map("effective_from") @db.Date
+  graceMinutes         Int      @default(10) @map("grace_minutes")
+  halfDayMinutes       Int      @default(240) @map("half_day_minutes")
+  fullDayMinutes       Int      @default(480) @map("full_day_minutes")
+  isDefault            Boolean  @default(false) @map("is_default")
+  isActive             Boolean  @default(true) @map("is_active")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  company           CompanySettings    @relation(fields: [companyId], references: [id])
+  departments       Department[]       @relation("DepartmentDefaultShift")
+  employees         Employee[]
+  attendanceRecords AttendanceRecord[]
+
+  @@unique([companyId, name])
+  @@map("shifts")
+}
+
+model Employee {
+  id                       String           @id @default(uuid())
+  companyId                String           @map("company_id")
+  userId                   String           @unique @map("user_id")
+  employeeCode             String           @unique @map("employee_code")
+  firstName                String           @map("first_name")
+  lastName                 String           @map("last_name")
+  profilePhotoKey          String?          @map("profile_photo_key")
+  dob                      DateTime?        @db.Date
+  gender                   String?
+  phone                    String?
+  personalEmail            String?          @map("personal_email")
+  address                  String?
+  emergencyContactName     String?          @map("emergency_contact_name")
+  emergencyContactPhone    String?          @map("emergency_contact_phone")
+  emergencyContactRelation String?          @map("emergency_contact_relation")
+  departmentId             String?          @map("department_id")
+  designationId            String?          @map("designation_id")
+  reportingManagerId       String?          @map("reporting_manager_id")
+  projectManagerId         String?          @map("project_manager_id")
+  shiftId                  String?          @map("shift_id")
+  shiftEffectiveFrom       DateTime?        @map("shift_effective_from") @db.Date
+  employmentType           EmploymentType   @default(FULL_TIME) @map("employment_type")
+  employmentStatus         EmploymentStatus @default(ACTIVE) @map("employment_status")
+  joiningDate              DateTime         @map("joining_date") @db.Date
+  probationStartDate       DateTime?        @map("probation_start_date") @db.Date
+  probationEndDate         DateTime?        @map("probation_end_date") @db.Date
+  deactivatedAt            DateTime?        @map("deactivated_at") @db.Timestamptz
+  deactivationReason       String?          @map("deactivation_reason")
+  createdAt                DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  company          CompanySettings @relation(fields: [companyId], references: [id])
+  user             User            @relation(fields: [userId], references: [id])
+  department       Department?     @relation(fields: [departmentId], references: [id])
+  designation      Designation?    @relation(fields: [designationId], references: [id])
+  shift            Shift?          @relation(fields: [shiftId], references: [id])
+  reportingManager Employee?       @relation("ReportingHierarchy", fields: [reportingManagerId], references: [id])
+  directReports    Employee[]      @relation("ReportingHierarchy")
+  projectManager   Employee?       @relation("ProjectHierarchy", fields: [projectManagerId], references: [id])
+  projectMembers   Employee[]      @relation("ProjectHierarchy")
+
+  documents             EmployeeDocument[]
+  attendanceRecords     AttendanceRecord[]
+  attendanceCorrections AttendanceCorrection[]
+  overtimeRecords       OvertimeRecord[]
+  leaveBalances         LeaveBalance[]
+  leaveApplications     LeaveApplication[]     @relation("EmployeeLeaveApps")
+  leavesToApprove       LeaveApplication[]     @relation("LeaveApprover")
+  overtimeSchedules     OvertimeSchedule[]
+  salaryStructures      SalaryStructure[]
+  payrollRecords        PayrollRecord[]
+
+  @@index([companyId, employmentStatus])
+  @@index([departmentId])
+  @@index([reportingManagerId])
+  @@index([projectManagerId])
+  @@map("employees")
+}
+
+model EmployeeDocument {
+  id             String           @id @default(uuid())
+  employeeId     String           @map("employee_id")
+  category       DocumentCategory
+  fileName       String           @map("file_name")
+  storageKey     String           @unique @map("storage_key")
+  mimeType       String           @map("mime_type")
+  sizeBytes      Int              @map("size_bytes")
+  uploadedById   String           @map("uploaded_by_id")
+  isConfidential Boolean          @default(true) @map("is_confidential")
+  deletedAt      DateTime?        @map("deleted_at") @db.Timestamptz
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  uploadedBy User     @relation(fields: [uploadedById], references: [id])
+
+  @@index([employeeId])
+  @@map("employee_documents")
+}
+
+model Holiday {
+  id          String          @id @default(uuid())
+  companyId   String          @map("company_id")
+  name        String
+  holidayDate DateTime        @map("holiday_date") @db.Date
+  dayType     CalendarDayType @default(PUBLIC_HOLIDAY) @map("day_type")
+  isOptional  Boolean         @default(false) @map("is_optional")
+  description String?
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  company CompanySettings @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, holidayDate])
+  @@map("holidays")
+}
+
+model AttendanceRecord {
+  id                 String           @id @default(uuid())
+  companyId          String           @map("company_id")
+  employeeId         String           @map("employee_id")
+  attendanceDate     DateTime         @map("attendance_date") @db.Date
+  shiftId            String?          @map("shift_id")
+  status             AttendanceStatus
+  checkInAt          DateTime?        @map("check_in_at") @db.Timestamptz
+  checkOutAt         DateTime?        @map("check_out_at") @db.Timestamptz
+  originalCheckInAt  DateTime?        @map("original_check_in_at") @db.Timestamptz
+  originalCheckOutAt DateTime?        @map("original_check_out_at") @db.Timestamptz
+  lateMinutes           Int              @default(0) @map("late_minutes")
+  earlyDepartureMinutes Int              @default(0) @map("early_departure_minutes")
+  workedMinutes         Int              @default(0) @map("worked_minutes")
+  overtimeMinutes    Int              @default(0) @map("overtime_minutes")
+  isWfh                 Boolean          @default(false) @map("is_wfh")
+  source                AttendanceSource @default(WEB)
+  notes                 String?
+  manualUpdatedByUserId String?          @map("manual_updated_by_user_id")
+  manualUpdateReason    String?          @map("manual_update_reason")
+  manualUpdatedAt       DateTime?        @map("manual_updated_at") @db.Timestamptz
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  company         CompanySettings        @relation(fields: [companyId], references: [id])
+  employee        Employee               @relation(fields: [employeeId], references: [id])
+  shift           Shift?                 @relation(fields: [shiftId], references: [id])
+  manualUpdatedBy User?                  @relation("ManualAttendanceEditor", fields: [manualUpdatedByUserId], references: [id])
+  corrections     AttendanceCorrection[]
+  overtimes       OvertimeRecord[]
+
+  @@unique([employeeId, attendanceDate])
+  @@index([companyId, attendanceDate, status])
+  @@map("attendance_records")
+}
+
+model AttendanceCorrection {
+  id                 String         @id @default(uuid())
+  attendanceRecordId String         @map("attendance_record_id")
+  employeeId         String         @map("employee_id")
+  requestedCheckInAt DateTime?      @map("requested_check_in_at") @db.Timestamptz
+  requestedCheckOutAt DateTime?     @map("requested_check_out_at") @db.Timestamptz
+  reason             String
+  status             ApprovalStatus @default(PENDING)
+  reviewedByUserId   String?        @map("reviewed_by_user_id")
+  reviewedAt         DateTime?      @map("reviewed_at") @db.Timestamptz
+  reviewComment      String?        @map("review_comment")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  attendanceRecord AttendanceRecord @relation(fields: [attendanceRecordId], references: [id])
+  employee         Employee         @relation(fields: [employeeId], references: [id])
+  reviewedBy       User?            @relation(fields: [reviewedByUserId], references: [id])
+
+  @@index([employeeId, status])
+  @@index([attendanceRecordId])
+  @@map("attendance_corrections")
+}
+
+model OvertimeSchedule {
+  id              String   @id @default(uuid())
+  companyId       String   @map("company_id")
+  employeeId      String   @map("employee_id")
+  label           String
+  weekdaysJson    Json     @map("weekdays_json")
+  minutesPerDay   Int      @map("minutes_per_day")
+  startDate       DateTime @map("start_date") @db.Date
+  endDate         DateTime @map("end_date") @db.Date
+  reason          String
+  isActive        Boolean  @default(true) @map("is_active")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  company         CompanySettings  @relation(fields: [companyId], references: [id])
+  employee        Employee         @relation(fields: [employeeId], references: [id])
+  createdBy       User             @relation("OvertimeScheduleCreator", fields: [createdByUserId], references: [id])
+  overtimeRecords OvertimeRecord[]
+
+  @@index([employeeId, isActive])
+  @@map("overtime_schedules")
+}
+
+model OvertimeRecord {
+  id                 String                   @id @default(uuid())
+  companyId          String                   @map("company_id")
+  employeeId         String                   @map("employee_id")
+  attendanceRecordId String?                  @map("attendance_record_id")
+  overtimeScheduleId String?                  @map("overtime_schedule_id")
+  workDate           DateTime                 @map("work_date") @db.Date
+  extraMinutes       Int                      @map("extra_minutes")
+  approvedMinutes    Int                      @default(0) @map("approved_minutes")
+  sourceType         OvertimeSource           @default(EMPLOYEE_CLAIM) @map("source_type")
+  compensationMode   OvertimeCompensationMode @default(PAYROLL_OT) @map("compensation_mode")
+  isOffDayWork       Boolean                  @default(false) @map("is_off_day_work")
+  offDayType         String?                  @map("off_day_type")
+  compOffGrantUnit   CompOffGrantUnit?        @map("comp_off_grant_unit")
+  compOffDaysGranted Decimal                  @default(0) @map("comp_off_days_granted") @db.Decimal(5, 2)
+  compOffHoursGranted Decimal                 @default(0) @map("comp_off_hours_granted") @db.Decimal(6, 2)
+  reason             String
+  status             ApprovalStatus           @default(PENDING)
+  reviewedByUserId   String?                  @map("reviewed_by_user_id")
+  reviewedAt         DateTime?                @map("reviewed_at") @db.Timestamptz
+  reviewComment      String?                  @map("review_comment")
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz
+
+  company          CompanySettings   @relation(fields: [companyId], references: [id])
+  employee         Employee          @relation(fields: [employeeId], references: [id])
+  attendanceRecord AttendanceRecord? @relation(fields: [attendanceRecordId], references: [id])
+  overtimeSchedule OvertimeSchedule? @relation(fields: [overtimeScheduleId], references: [id])
+  reviewedBy       User?             @relation(fields: [reviewedByUserId], references: [id])
+
+  @@index([employeeId, workDate])
+  @@index([companyId, status, sourceType])
+  @@map("overtime_records")
+}
+
+model LeaveType {
+  id               String      @id @default(uuid())
+  companyId        String      @map("company_id")
+  code             String
+  name             String
+  isPaid           Boolean     @default(true) @map("is_paid")
+  allowsHalfDay    Boolean     @default(true) @map("allows_half_day")
+  requiresDocument Boolean     @default(false) @map("requires_document")
+  annualQuota      Decimal     @default(0) @map("annual_quota") @db.Decimal(5, 2)
+  accrualMode      AccrualMode @default(UPFRONT) @map("accrual_mode")
+  maxCarryForward  Decimal     @default(0) @map("max_carry_forward") @db.Decimal(5, 2)
+  isActive         Boolean     @default(true) @map("is_active")
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  company      CompanySettings    @relation(fields: [companyId], references: [id])
+  balances     LeaveBalance[]
+  applications LeaveApplication[]
+
+  @@unique([companyId, code])
+  @@map("leave_types")
+}
+
+model LeaveBalance {
+  id             String   @id @default(uuid())
+  employeeId     String   @map("employee_id")
+  leaveTypeId    String   @map("leave_type_id")
+  cycleYear      Int      @map("cycle_year")
+  openingBalance Decimal  @default(0) @map("opening_balance") @db.Decimal(5, 2)
+  accrued        Decimal  @default(0) @db.Decimal(5, 2)
+  adjusted       Decimal  @default(0) @db.Decimal(5, 2)
+  used                  Decimal  @default(0) @db.Decimal(5, 2)
+  pending               Decimal  @default(0) @db.Decimal(5, 2)
+  compOffHoursBalance   Decimal  @default(0) @map("comp_off_hours_balance") @db.Decimal(6, 2)
+  compOffHoursUsed      Decimal  @default(0) @map("comp_off_hours_used") @db.Decimal(6, 2)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  employee  Employee  @relation(fields: [employeeId], references: [id])
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id])
+
+  @@unique([employeeId, leaveTypeId, cycleYear])
+  @@map("leave_balances")
+}
+
+model LeaveApplication {
+  id                String                 @id @default(uuid())
+  companyId         String                 @map("company_id")
+  employeeId        String                 @map("employee_id")
+  leaveTypeId       String                 @map("leave_type_id")
+  startDate         DateTime               @map("start_date") @db.Date
+  endDate           DateTime               @map("end_date") @db.Date
+  dayPortion                 LeaveDayPortion        @default(FULL) @map("day_portion")
+  totalDays                  Decimal                @map("total_days") @db.Decimal(5, 2)
+  paidDays                   Decimal                @default(0) @map("paid_days") @db.Decimal(5, 2)
+  unpaidDays                 Decimal                @default(0) @map("unpaid_days") @db.Decimal(5, 2)
+  isClassificationOverridden Boolean                @default(false) @map("is_classification_overridden")
+  overrideReason             String?                @map("override_reason")
+  overriddenByUserId         String?                @map("overridden_by_user_id")
+  overriddenAt               DateTime?              @map("overridden_at") @db.Timestamptz
+  reason                     String
+  attachmentKey     String?                @map("attachment_key")
+  status            LeaveApplicationStatus @default(PENDING)
+  currentApproverId String?                @map("current_approver_id")
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz
+
+  company         CompanySettings        @relation(fields: [companyId], references: [id])
+  employee        Employee               @relation("EmployeeLeaveApps", fields: [employeeId], references: [id])
+  leaveType       LeaveType              @relation(fields: [leaveTypeId], references: [id])
+  currentApprover Employee?              @relation("LeaveApprover", fields: [currentApproverId], references: [id])
+  history         LeaveApprovalHistory[]
+
+  @@index([employeeId, startDate, endDate])
+  @@index([currentApproverId, status])
+  @@map("leave_applications")
+}
+
+model LeaveApprovalHistory {
+  id                 String             @id @default(uuid())
+  leaveApplicationId String             @map("leave_application_id")
+  action             LeaveHistoryAction
+  actedByUserId      String             @map("acted_by_user_id")
+  comment            String?
+  actedAt            DateTime           @default(now()) @map("acted_at") @db.Timestamptz
+
+  leaveApplication LeaveApplication @relation(fields: [leaveApplicationId], references: [id], onDelete: Cascade)
+  actedBy          User             @relation(fields: [actedByUserId], references: [id])
+
+  @@index([leaveApplicationId])
+  @@map("leave_approval_history")
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  companyId String    @map("company_id")
+  userId    String    @map("user_id")
+  category  String
+  title     String
+  body      String
+  actionUrl String?   @map("action_url")
+  isRead    Boolean   @default(false) @map("is_read")
+  readAt    DateTime? @map("read_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company CompanySettings @relation(fields: [companyId], references: [id])
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  companyId   String   @map("company_id")
+  actorUserId String?  @map("actor_user_id")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  beforeJson  Json?    @map("before_json")
+  afterJson   Json?    @map("after_json")
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company CompanySettings @relation(fields: [companyId], references: [id])
+  actor   User?           @relation(fields: [actorUserId], references: [id])
+
+  @@index([companyId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model SalaryTemplate {
+  id                   String   @id @default(uuid())
+  companyId            String   @map("company_id")
+  name                 String
+  description          String?
+  basicSalary          Decimal  @default(0) @map("basic_salary") @db.Decimal(12, 2)
+  hra                  Decimal  @default(0) @map("hra") @db.Decimal(12, 2)
+  conveyanceAllowance  Decimal  @default(0) @map("conveyance_allowance") @db.Decimal(12, 2)
+  medicalAllowance     Decimal  @default(0) @map("medical_allowance") @db.Decimal(12, 2)
+  specialAllowance     Decimal  @default(0) @map("special_allowance") @db.Decimal(12, 2)
+  otherAllowance       Decimal  @default(0) @map("other_allowance") @db.Decimal(12, 2)
+  monthlyFixedSalary   Decimal  @map("monthly_fixed_salary") @db.Decimal(12, 2)
+  additionalAllowances Decimal  @default(0) @map("additional_allowances") @db.Decimal(12, 2)
+  fixedDeductions      Decimal  @default(0) @map("fixed_deductions") @db.Decimal(12, 2)
+  isActive             Boolean  @default(true) @map("is_active")
+  createdByUserId      String   @map("created_by_user_id")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  company          CompanySettings   @relation(fields: [companyId], references: [id])
+  createdBy        User              @relation("SalaryTemplateCreator", fields: [createdByUserId], references: [id])
+  salaryStructures SalaryStructure[]
+
+  @@unique([companyId, name])
+  @@map("salary_templates")
+}
+
+model SalaryStructure {
+  id                         String                  @id @default(uuid())
+  companyId                  String                  @map("company_id")
+  employeeId                 String                  @map("employee_id")
+  templateId                 String?                 @map("template_id")
+  effectiveFrom              DateTime                @map("effective_from") @db.Date
+  effectiveTo                DateTime?               @map("effective_to") @db.Date
+  basicSalary                Decimal                 @default(0) @map("basic_salary") @db.Decimal(12, 2)
+  hra                        Decimal                 @default(0) @map("hra") @db.Decimal(12, 2)
+  conveyanceAllowance        Decimal                 @default(0) @map("conveyance_allowance") @db.Decimal(12, 2)
+  medicalAllowance           Decimal                 @default(0) @map("medical_allowance") @db.Decimal(12, 2)
+  specialAllowance           Decimal                 @default(0) @map("special_allowance") @db.Decimal(12, 2)
+  otherAllowance             Decimal                 @default(0) @map("other_allowance") @db.Decimal(12, 2)
+  monthlyFixedSalary         Decimal                 @map("monthly_fixed_salary") @db.Decimal(12, 2)
+  additionalAllowances       Decimal                 @default(0) @map("additional_allowances") @db.Decimal(12, 2)
+  fixedDeductions            Decimal                 @default(0) @map("fixed_deductions") @db.Decimal(12, 2)
+  overtimeHourlyRateOverride Decimal?                @map("overtime_hourly_rate_override") @db.Decimal(10, 2)
+  revisionCalculationMode    RevisionCalculationMode @default(PROPORTIONATE) @map("revision_calculation_mode")
+  revisionReason             String?                 @map("revision_reason")
+  notes                      String?
+  isActive                   Boolean                 @default(true) @map("is_active")
+  createdByUserId            String                  @map("created_by_user_id")
+  createdAt                  DateTime                @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                  DateTime                @updatedAt @map("updated_at") @db.Timestamptz
+
+  company        CompanySettings @relation(fields: [companyId], references: [id])
+  employee       Employee        @relation(fields: [employeeId], references: [id])
+  template       SalaryTemplate? @relation(fields: [templateId], references: [id])
+  createdBy      User            @relation("SalaryStructureCreator", fields: [createdByUserId], references: [id])
+  payrollRecords PayrollRecord[]
+
+  @@index([employeeId, isActive])
+  @@index([employeeId, effectiveFrom])
+  @@map("salary_structures")
+}
+
+model PayrollPeriod {
+  id                String              @id @default(uuid())
+  companyId         String              @map("company_id")
+  year              Int
+  month             Int
+  startDate         DateTime            @map("start_date") @db.Date
+  endDate           DateTime            @map("end_date") @db.Date
+  totalCalendarDays Int                 @map("total_calendar_days")
+  status            PayrollPeriodStatus @default(DRAFT)
+  generatedByUserId String?             @map("generated_by_user_id")
+  generatedAt       DateTime?           @map("generated_at") @db.Timestamptz
+  approvedByUserId  String?             @map("approved_by_user_id")
+  approvedAt        DateTime?           @map("approved_at") @db.Timestamptz
+  finalizedByUserId String?             @map("finalized_by_user_id")
+  finalizedAt       DateTime?           @map("finalized_at") @db.Timestamptz
+  reopenedByUserId  String?             @map("reopened_by_user_id")
+  reopenedAt        DateTime?           @map("reopened_at") @db.Timestamptz
+  reopenReason      String?             @map("reopen_reason")
+  notes             String?
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+
+  company     CompanySettings @relation(fields: [companyId], references: [id])
+  generatedBy User?           @relation("PayrollGenerator", fields: [generatedByUserId], references: [id])
+  approvedBy  User?           @relation("PayrollApprover", fields: [approvedByUserId], references: [id])
+  finalizedBy User?           @relation("PayrollFinalizer", fields: [finalizedByUserId], references: [id])
+  reopenedBy  User?           @relation("PayrollReopener", fields: [reopenedByUserId], references: [id])
+  records     PayrollRecord[]
+
+  @@unique([companyId, year, month])
+  @@map("payroll_periods")
+}
+
+model PayrollRecord {
+  id                      String               @id @default(uuid())
+  companyId               String               @map("company_id")
+  payrollPeriodId         String               @map("payroll_period_id")
+  employeeId              String               @map("employee_id")
+  salaryStructureId       String               @map("salary_structure_id")
+  monthlyFixedSalary            Decimal              @map("monthly_fixed_salary") @db.Decimal(12, 2)
+  totalCalendarDays             Int                  @map("total_calendar_days")
+  totalWorkingDays              Int                  @default(0) @map("total_working_days")
+  presentDays                   Decimal              @map("present_days") @db.Decimal(5, 2)
+  paidLeaveDays           Decimal              @map("paid_leave_days") @db.Decimal(5, 2)
+  unpaidLeaveDays         Decimal              @map("unpaid_leave_days") @db.Decimal(5, 2)
+  absentDays              Decimal              @map("absent_days") @db.Decimal(5, 2)
+  holidayDays             Decimal              @map("holiday_days") @db.Decimal(5, 2)
+  weeklyOffDays           Decimal              @map("weekly_off_days") @db.Decimal(5, 2)
+  payableDays             Decimal              @map("payable_days") @db.Decimal(5, 2)
+  dailySalary             Decimal              @map("daily_salary") @db.Decimal(12, 2)
+  attendanceSalary        Decimal              @map("attendance_salary") @db.Decimal(12, 2)
+  approvedOvertimeMinutes Int                  @default(0) @map("approved_overtime_minutes")
+  approvedOvertimeHours   Decimal              @default(0) @map("approved_overtime_hours") @db.Decimal(6, 2)
+  overtimeHourlyRate      Decimal              @default(0) @map("overtime_hourly_rate") @db.Decimal(10, 2)
+  overtimeAmount          Decimal              @default(0) @map("overtime_amount") @db.Decimal(12, 2)
+  additionalAllowances          Decimal              @default(0) @map("additional_allowances") @db.Decimal(12, 2)
+  lateArrivalsCount             Int                  @default(0) @map("late_arrivals_count")
+  lateDeductionAmount           Decimal              @default(0) @map("late_deduction_amount") @db.Decimal(12, 2)
+  earlyDeparturesCount          Int                  @default(0) @map("early_departures_count")
+  earlyDepartureDeductionAmount Decimal              @default(0) @map("early_departure_deduction_amount") @db.Decimal(12, 2)
+  deductionsAmount              Decimal              @default(0) @map("deductions_amount") @db.Decimal(12, 2)
+  manualAdjustmentAmount  Decimal              @default(0) @map("manual_adjustment_amount") @db.Decimal(12, 2)
+  netPayableSalary        Decimal              @map("net_payable_salary") @db.Decimal(12, 2)
+  paymentStatus           PayrollPaymentStatus @default(PENDING) @map("payment_status")
+  paidAmount              Decimal              @default(0) @map("paid_amount") @db.Decimal(12, 2)
+  isPublished             Boolean              @default(false) @map("is_published")
+  publishedAt             DateTime?            @map("published_at") @db.Timestamptz
+  payslipNumber           String?              @unique @map("payslip_number")
+  breakdownJson           Json                 @map("breakdown_json")
+  createdAt               DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+
+  company         CompanySettings     @relation(fields: [companyId], references: [id])
+  payrollPeriod   PayrollPeriod       @relation(fields: [payrollPeriodId], references: [id], onDelete: Cascade)
+  employee        Employee            @relation(fields: [employeeId], references: [id])
+  salaryStructure SalaryStructure     @relation(fields: [salaryStructureId], references: [id])
+  adjustments     PayrollAdjustment[]
+
+  @@unique([payrollPeriodId, employeeId])
+  @@index([employeeId, isPublished])
+  @@map("payroll_records")
+}
+
+model PayrollAdjustment {
+  id              String                @id @default(uuid())
+  payrollRecordId String                @map("payroll_record_id")
+  adjustmentType  PayrollAdjustmentType @map("adjustment_type")
+  label           String
+  amount          Decimal               @db.Decimal(12, 2)
+  reason          String
+  createdByUserId String                @map("created_by_user_id")
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz
+
+  payrollRecord PayrollRecord @relation(fields: [payrollRecordId], references: [id], onDelete: Cascade)
+  createdBy     User          @relation("PayrollAdjustmentCreator", fields: [createdByUserId], references: [id])
+
+  @@index([payrollRecordId])
+  @@map("payroll_adjustments")
+}
